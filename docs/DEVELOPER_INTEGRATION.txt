@@ -1,0 +1,11 @@
+Regiondo Terminal — Developer integration (plain-text pointer)
+
+The full step-by-step guide for Regiondo Checkout, Stripe, and Stripe Terminal is in:
+
+  DEVELOPER_INTEGRATION.md   (same folder; open in any editor or on GitHub)
+
+It covers: wrapper detection, postMessage payloads, connection tokens, Locations,
+S700 / Apps on Devices, and which files to edit in this repo.
+
+If you only have a text-only workflow, open DEVELOPER_INTEGRATION.md anyway —
+it is plain UTF-8 text with Markdown headings.
