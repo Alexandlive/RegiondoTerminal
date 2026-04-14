@@ -5,11 +5,11 @@
  * `mock` — Bridge & WebView only (recommended for first integration tests)
  *   • No Stripe Terminal `initialize()` — no connection token or reader required.
  *   • `START_PAYMENT` resolves after a short delay with a fake `paymentIntentId`.
- *   • Use this to verify `postMessage` / UA / session in the WebView with zero backend.
+ *   • WebView loads Regiondo POS login (`config/regiondoUrls.ts`); there is no separate POS-only URL.
  *
- * `next` — “Next” staging environment (Stripe test mode + staging Regiondo URL)
+ * `next` — “Next” staging environment (Stripe test mode + staging Regiondo)
  *   • Set real values in `terminalConfig.ts` (connection token URL, Location id).
- *   • Point `getRegiondoPosUri()` in `regiondoUrls.ts` at your staging POS URL.
+ *   • Override `REGIONDO_POS_URLS_BY_ENV.next` in `regiondoUrls.ts` if staging uses another login URL.
  *   • Run on emulator or device with your Stripe test connection-token backend.
  *
  * `production` — Live stack (release builds, real keys, S700 deployment pipeline).

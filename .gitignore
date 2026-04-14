@@ -35,6 +35,16 @@ local.properties
 !debug.keystore
 .kotlin/
 
+# Accidental Android SDK copy at repo root (do not commit; use ANDROID_HOME)
+/emulator/
+/build-tools/
+/platform-tools/
+/platforms/
+/sources/
+/licenses/
+.knownPackages
+.temp
+
 # node.js
 #
 node_modules/

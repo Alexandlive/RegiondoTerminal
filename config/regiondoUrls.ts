@@ -2,23 +2,24 @@ import type { AppEnvironment } from './environment';
 import { ACTIVE_APP_ENVIRONMENT } from './environment';
 
 /**
- * Regiondo POS WebView URL per environment.
- * Replace `next` / `production` placeholders when those hosts and possid values exist.
+ * Regiondo does not expose a “POS-only” deep URL: staff open POS through the
+ * account/POS login flow. The WebView starts here so you can sign in, then use
+ * POS / checkout / booking in the same session.
+ *
+ * Override `REGIONDO_POS_URLS_BY_ENV.next` only if Regiondo gives you a
+ * separate staging login URL.
  */
-const REGIONDO_POS_URI_BY_ENV: Record<AppEnvironment, string> = {
-  // Same as current dev test link — safe for WebView login/session checks in mock mode.
-  mock:
-    'https://www.regiondo-test-de.de/resellers/bookings/dashboardbooking/possid/2b97a74aeb6c9efecdb1977b4036ef02',
+export const REGIONDO_POS_LOGIN_URL =
+  'https://login.regiondo.com/?_locale=en-GB';
 
-  // TODO(next): Staging / pre-prod POS — replace host and possid after your team provides them.
-  next:
-    'https://YOUR-NEXT-STAGING-HOST.example/resellers/bookings/dashboardbooking/possid/YOUR_NEXT_POSSID',
-
-  // TODO(production): Live POS entry URL for production reader builds.
-  production:
-    'https://YOUR-PRODUCTION-HOST.example/resellers/bookings/dashboardbooking/possid/YOUR_LIVE_POSSID',
+/** Exported for WebView allowlist — keep in sync with POS entry URLs. */
+export const REGIONDO_POS_URLS_BY_ENV: Record<AppEnvironment, string> = {
+  mock: REGIONDO_POS_LOGIN_URL,
+  next: REGIONDO_POS_LOGIN_URL,
+  production: REGIONDO_POS_LOGIN_URL,
 };
 
+/** Initial WebView URL: Regiondo POS login (then in-app navigation to checkout/booking). */
 export function getRegiondoPosUri(): string {
-  return REGIONDO_POS_URI_BY_ENV[ACTIVE_APP_ENVIRONMENT];
+  return REGIONDO_POS_URLS_BY_ENV[ACTIVE_APP_ENVIRONMENT];
 }

@@ -1,33 +1,31 @@
 /**
  * Regiondo POS — WebView shell that bridges the web app and native Stripe Terminal.
  *
+ * First screen: Regiondo POS login (`getRegiondoPosUri()` — see `config/regiondoUrls.ts`).
+ * After login, Regiondo keeps you in the WebView for POS, checkout, and bookings.
+ *
  * @format
  */
 
 import React, { useCallback, useEffect, useRef } from 'react';
 import { StatusBar, StyleSheet, useColorScheme, View } from 'react-native';
 import WebView, { WebViewMessageEvent } from 'react-native-webview';
-import {
-  StripeTerminalProvider,
-  useStripeTerminal,
-} from '@stripe/stripe-terminal-react-native';
+import { StripeTerminalProvider } from '@stripe/stripe-terminal-react-native';
 import {
   type NativeToWebMessage,
-  type WebToNativeMessage,
   TERMINAL_USER_AGENT_SUFFIX,
   TERMINAL_WINDOW_FLAG,
   WEB_TO_NATIVE_ACTION,
 } from './bridgeContract';
+import { validateStartPaymentPayload } from './bridgeValidation';
 import { isMockEnvironment } from './config/environment';
-import {
-  MOCK_PAYMENT_SUCCESS_DELAY_MS,
-  MOCK_SUCCESS_PAYMENT_INTENT_ID,
-} from './config/terminalMocks';
 import { getRegiondoPosUri } from './config/regiondoUrls';
-import {
-  fetchConnectionToken,
-  getTerminalLocationIdForEnv,
-} from './terminalConfig';
+import { isUrlAllowedForWebView } from './config/webViewAllowlist';
+import { useRegiondoTerminalPayment } from './useRegiondoTerminalPayment';
+import { fetchConnectionToken } from './terminalConfig';
+
+/** Stripe Terminal SDK: verbose logs in development only. */
+const TERMINAL_LOG_LEVEL = __DEV__ ? 'verbose' : 'none';
 
 /** Early flag for web: `if (window.__REGIONDO_TERMINAL_APP__) { ... }` */
 const INJECT_TERMINAL_MARKER = `
@@ -39,180 +37,43 @@ const INJECT_TERMINAL_MARKER = `
 true;
 `;
 
-function stripeErrorMessage(err: unknown): string {
-  if (err && typeof err === 'object' && 'message' in err) {
-    const m = (err as { message?: unknown }).message;
-    if (typeof m === 'string' && m.length) {
-      return m;
-    }
-  }
-  return 'Stripe Terminal error';
-}
-
 function PosApp() {
   const isDarkMode = useColorScheme() === 'dark';
   const webviewRef = useRef<WebView>(null);
   const paymentBusy = useRef(false);
 
-  const {
-    initialize,
-    easyConnect,
-    getConnectedReader,
-    createPaymentIntent,
-    retrievePaymentIntent,
-    collectPaymentMethod,
-    processPaymentIntent,
-  } = useStripeTerminal();
+  const postToWeb = useCallback((payload: NativeToWebMessage) => {
+    webviewRef.current?.postMessage(JSON.stringify(payload));
+  }, []);
+
+  const { runStartPayment, initialize } = useRegiondoTerminalPayment(postToWeb);
 
   useEffect(() => {
-    // Mock env: no Stripe connection token / reader — only WebView + bridge (see config/environment.ts).
     if (isMockEnvironment()) {
       return;
     }
     void initialize();
   }, [initialize]);
 
-  const postToWeb = useCallback((payload: NativeToWebMessage) => {
-    webviewRef.current?.postMessage(JSON.stringify(payload));
-  }, []);
-
-  const runStartPayment = useCallback(
-    async (data: WebToNativeMessage) => {
-      if (isMockEnvironment()) {
-        await new Promise<void>((resolve) =>
-          setTimeout(() => resolve(), MOCK_PAYMENT_SUCCESS_DELAY_MS),
-        );
-        postToWeb({
-          status: 'SUCCESS',
-          paymentIntentId: MOCK_SUCCESS_PAYMENT_INTENT_ID,
-        });
-        return;
-      }
-
-      const locationId = getTerminalLocationIdForEnv();
-      let reader = await getConnectedReader();
-      if (!reader) {
-        if (!locationId || locationId.startsWith('tml_REPLACE')) {
-          postToWeb({
-            status: 'ERROR',
-            message:
-              'No reader connected. Set a real Location id in terminalConfig.ts (next/production) and use a simulated or paired reader.',
-          });
-          return;
-        }
-
-        const connectResult = await easyConnect({
-          discoveryMethod: 'internet',
-          simulated: true,
-          locationId,
-        });
-
-        if (connectResult.error) {
-          postToWeb({
-            status: 'ERROR',
-            message: stripeErrorMessage(connectResult.error),
-          });
-          return;
-        }
-        reader = connectResult.reader;
-      }
-
-      if (!reader) {
-        postToWeb({ status: 'ERROR', message: 'Could not connect a reader.' });
-        return;
-      }
-
-      let paymentIntentResult;
-      if (
-        typeof data.clientSecret === 'string' &&
-        data.clientSecret.length > 0
-      ) {
-        paymentIntentResult = await retrievePaymentIntent(data.clientSecret);
-      } else {
-        const amount = data.amount;
-        const currency =
-          typeof data.currency === 'string' && data.currency.length > 0
-            ? data.currency.toLowerCase()
-            : 'eur';
-
-        if (typeof amount !== 'number' || !Number.isFinite(amount)) {
-          postToWeb({
-            status: 'ERROR',
-            message:
-              'START_PAYMENT requires numeric `amount` (minor units) or `clientSecret`.',
-          });
-          return;
-        }
-
-        paymentIntentResult = await createPaymentIntent({
-          amount,
-          currency,
-        });
-      }
-
-      if (paymentIntentResult.error || !paymentIntentResult.paymentIntent) {
-        postToWeb({
-          status: 'ERROR',
-          message: stripeErrorMessage(paymentIntentResult.error),
-        });
-        return;
-      }
-
-      let pi = paymentIntentResult.paymentIntent;
-
-      const collectResult = await collectPaymentMethod({
-        paymentIntent: pi,
-      });
-
-      if (collectResult.error || !collectResult.paymentIntent) {
-        postToWeb({
-          status: 'ERROR',
-          message: stripeErrorMessage(collectResult.error),
-        });
-        return;
-      }
-
-      pi = collectResult.paymentIntent;
-
-      const processResult = await processPaymentIntent({
-        paymentIntent: pi,
-      });
-
-      if (processResult.error || !processResult.paymentIntent) {
-        postToWeb({
-          status: 'ERROR',
-          message: stripeErrorMessage(processResult.error),
-        });
-        return;
-      }
-
-      const finalPi = processResult.paymentIntent;
-      postToWeb({
-        status: 'SUCCESS',
-        paymentIntentId: finalPi.id,
-      });
-    },
-    [
-      collectPaymentMethod,
-      createPaymentIntent,
-      easyConnect,
-      getConnectedReader,
-      postToWeb,
-      processPaymentIntent,
-      retrievePaymentIntent,
-    ],
-  );
-
   const handleMessageFromWeb = useCallback(
     (event: WebViewMessageEvent) => {
-      let data: WebToNativeMessage;
+      let parsed: unknown;
       try {
-        data = JSON.parse(event.nativeEvent.data) as WebToNativeMessage;
+        parsed = JSON.parse(event.nativeEvent.data);
       } catch {
         return;
       }
-
+      if (!parsed || typeof parsed !== 'object') {
+        return;
+      }
+      const data = parsed as Record<string, unknown>;
       if (data.action !== WEB_TO_NATIVE_ACTION.START_PAYMENT) {
+        return;
+      }
+
+      const validation = validateStartPaymentPayload(data);
+      if (!validation.ok) {
+        postToWeb({ status: 'ERROR', message: validation.reason });
         return;
       }
 
@@ -222,12 +83,16 @@ function PosApp() {
       }
 
       paymentBusy.current = true;
-      void runStartPayment(data).finally(() => {
+      void runStartPayment(validation.payload).finally(() => {
         paymentBusy.current = false;
       });
     },
     [postToWeb, runStartPayment],
   );
+
+  const onShouldStartLoadWithRequest = useCallback((request: { url: string }) => {
+    return isUrlAllowedForWebView(request.url);
+  }, []);
 
   return (
     <View style={styles.container}>
@@ -236,6 +101,7 @@ function PosApp() {
         ref={webviewRef}
         source={{ uri: getRegiondoPosUri() }}
         onMessage={handleMessageFromWeb}
+        onShouldStartLoadWithRequest={onShouldStartLoadWithRequest}
         style={styles.webview}
         javaScriptEnabled
         domStorageEnabled
@@ -251,7 +117,7 @@ function PosApp() {
 function App() {
   return (
     <StripeTerminalProvider
-      logLevel="verbose"
+      logLevel={TERMINAL_LOG_LEVEL}
       tokenProvider={fetchConnectionToken}
     >
       <PosApp />

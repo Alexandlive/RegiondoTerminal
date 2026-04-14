@@ -1,5 +1,10 @@
 This is a new [**React Native**](https://reactnative.dev) project, bootstrapped using [`@react-native-community/cli`](https://github.com/react-native-community/cli).
 
+**Regiondo Terminal** — WebView shell + Stripe Terminal. On launch, the WebView opens the **Regiondo POS login** (see `REGIONDO_POS_LOGIN_URL` in `config/regiondoUrls.ts`); after you sign in, you stay in the same WebView for POS, checkout, and placing bookings. Project-specific docs:
+
+- **[Introduction, rewrite plan, and Android Studio testing](docs/INTRODUCTION_AND_TESTING_GUIDE.md)**
+- **[Stripe / Regiondo integration](docs/DEVELOPER_INTEGRATION.md)**
+
 # Getting Started
 
 > **Note**: Make sure you have completed the [Set Up Your Environment](https://reactnative.dev/docs/set-up-your-environment) guide before proceeding.

@@ -1,6 +1,36 @@
 pluginManagement { includeBuild("../node_modules/@react-native/gradle-plugin") }
 plugins { id("com.facebook.react.settings") }
-extensions.configure(com.facebook.react.ReactSettingsExtension){ ex -> ex.autolinkLibrariesFromCommand() }
+
+// Default RN autolinking runs `npx ... config`. Android Studio / Gradle often has no `npx` on PATH.
+// Use `node` + the CLI script; optionally set `node.binary` in local.properties or NODE_BINARY env.
+def settingsRootDir = settings.rootDir
+def projectRootDir = settingsRootDir.parentFile
+def localProps = new Properties()
+def localPropsFile = new File(settingsRootDir, "local.properties")
+if (localPropsFile.exists()) {
+    localPropsFile.withInputStream { localProps.load(it) }
+}
+def nodeBinary = localProps.getProperty("node.binary")
+if (nodeBinary == null || nodeBinary.trim().isEmpty()) {
+    nodeBinary = System.getenv("NODE_BINARY")
+}
+if (nodeBinary == null || nodeBinary.trim().isEmpty()) {
+    // Gradle/Android Studio often run without Homebrew/nvm on PATH — try common installs.
+    def candidates = ["/opt/homebrew/bin/node", "/usr/local/bin/node"]
+    nodeBinary = candidates.find { path ->
+        def f = new File(path as String)
+        f.exists() && f.canExecute()
+    }
+}
+if (nodeBinary == null || nodeBinary.toString().trim().isEmpty()) {
+    nodeBinary = "node"
+}
+def cliJs = new File(projectRootDir, "node_modules/@react-native-community/cli/build/bin.js").absolutePath
+def autolinkCommand = [nodeBinary, cliJs, "config"]
+
+extensions.configure(com.facebook.react.ReactSettingsExtension) { ex ->
+    ex.autolinkLibrariesFromCommand(autolinkCommand, projectRootDir)
+}
 rootProject.name = 'RegiondoTerminal'
 include ':app'
 includeBuild('../node_modules/@react-native/gradle-plugin')
